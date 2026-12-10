@@ -8,6 +8,8 @@ end
 
 local originalUpdate = wp.UpdateCurrentGuidePanel
 local query, rendering, guideID = "", false, nil
+local mode, selected, jump = "Filter", 0, false
+local navigationMatches = {}
 local search = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
 search:SetSize(260, 22)
 search:SetPoint("TOPLEFT", frame.subtitle, "BOTTOMLEFT", 8, -8)
@@ -22,10 +24,22 @@ local clear = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 clear:SetSize(24, 22)
 clear:SetPoint("LEFT", search, "RIGHT", 5, 0)
 clear:SetText("X")
+local modeButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+modeButton:SetSize(65, 22)
+modeButton:SetPoint("LEFT", clear, "RIGHT", 5, 0)
+modeButton:SetText(mode)
+local previous = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+previous:SetSize(55, 22)
+previous:SetPoint("LEFT", modeButton, "RIGHT", 5, 0)
+previous:SetText("Previous")
+local nextMatch = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+nextMatch:SetSize(45, 22)
+nextMatch:SetPoint("LEFT", previous, "RIGHT", 5, 0)
+nextMatch:SetText("Next")
 local count = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-count:SetPoint("LEFT", clear, "RIGHT", 8, 0)
+count:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -5)
 frame.box:ClearAllPoints()
-frame.box:SetPoint("TOP", frame.subtitle, "BOTTOM", 0, -40)
+frame.box:SetPoint("TOP", frame.subtitle, "BOTTOM", 0, -57)
 frame.box:SetPoint("LEFT", frame, "LEFT", 16, 0)
 frame.box:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -16, 16)
 
@@ -33,17 +47,55 @@ local function Draw()
     local _, class = UnitClass("player")
     local _, race = UnitRace("player")
     local matches, total = addon.FindSteps(wp, query, class, race)
-    count:SetText(query == "" and (total.." steps") or (#matches.." / "..total.." steps"))
-    placeholder:SetShown(query == "")
-    clear:SetEnabled(query ~= "")
-    if query == "" then return originalUpdate() end
+    navigationMatches = query ~= "" and matches or {}
+    previous:SetEnabled(mode == "Find" and #navigationMatches > 0)
+    nextMatch:SetEnabled(mode == "Find" and #navigationMatches > 0)
+    local currentStep = wp.rows and wp.rows[1] and wp.rows[1].index
+    if query ~= "" and #matches > 0 and (selected < 1 or selected > #matches) then
+        selected = 1
+        for i, index in ipairs(matches) do
+            if index >= (currentStep or 1) then selected = i; break end
+        end
+    end
     local gid = WoWProDB and WoWProDB.char.currentguide
     local state = gid and WoWProCharDB and WoWProCharDB.Guide[gid] or {}
     local completion, skipped = state.completion or {}, state.skipped or {}
+    local target = query ~= "" and matches[selected]
+    if mode == "Find" and target then
+        local status
+        if skipped[target] or wp:QIDsInTable(wp.QID[target], WoWProCharDB.skippedQIDs or {}) then
+            status = "Skipped"
+        elseif completion[target] then status = "Completed"
+        elseif currentStep and target > currentStep then status = "Upcoming"
+        elseif currentStep and target < currentStep then status = "Earlier in guide"
+        else status = "Current" end
+        count:SetText(string.format("Match %d of %d - Step %d - %s%s", selected, #matches,
+            target, status, currentStep and (" (current step "..currentStep..")") or ""))
+    else
+        count:SetText(query == "" and (total.." steps") or (#matches.." / "..total.." steps"))
+    end
+    placeholder:SetShown(query == "")
+    clear:SetEnabled(query ~= "")
+    if query == "" then return originalUpdate() end
+    local display = matches
+    if mode == "Find" then
+        display = addon.FindSteps(wp, "", class, race)
+        if jump and target then
+            for position, index in ipairs(display) do
+                if index == target then
+                    -- Expand the range before scrolling to a previously distant step.
+                    frame.scrollbar:SetMinMaxValues(0, math.max(0, #display - 1))
+                    frame.scrollbar:SetValue(position - 1)
+                    break
+                end
+            end
+        end
+    end
+    jump = false
     local position = math.floor(frame.scrollbar:GetValue()) + 1
     local height, shown = 0, 0
     for _, row in ipairs(frame.rows or {}) do
-        local index = matches[position]
+        local index = display[position]
         row.index = index
         if not index then
             row.iconTexture.tooltip.devIndex = nil
@@ -53,7 +105,8 @@ local function Draw()
             if wp.optional[index] then title = title.." (optional)" end
             if wp.rank[index] then title = title.." (rank "..wp.rank[index]..")" end
             row.step:SetText(index..". "..title)
-            row.step:SetTextColor(1, 1, 1, 1)
+            local highlighted = mode == "Find" and index == target
+            row.step:SetTextColor(1, highlighted and 0.82 or 1, highlighted and 0.15 or 1, 1)
             row.note:SetText(wp.note[index])
             row.note:SetWidth(row:GetWidth() - 30)
             local rowHeight = row.note:GetHeight() + 25
@@ -76,7 +129,7 @@ local function Draw()
         end
         position = position + 1
     end
-    frame.scrollbar:SetMinMaxValues(0, math.max(0, #matches - math.max(1, shown)))
+    frame.scrollbar:SetMinMaxValues(0, math.max(0, #display - 1))
     frame:SetScript("OnMouseWheel", function(_, delta)
         frame.scrollbar:SetValue(frame.scrollbar:GetValue() - delta * math.max(1, shown) / 3)
     end)
@@ -88,7 +141,7 @@ wp.UpdateCurrentGuidePanel = function(...)
     rendering = true
     local current = WoWProDB and WoWProDB.char.currentguide
     if current ~= guideID then
-        guideID, query = current, ""
+        guideID, query, selected = current, "", 0
         search:SetText("")
         frame.scrollbar:SetValue(0)
     end
@@ -99,13 +152,34 @@ end
 
 search:SetScript("OnTextChanged", function(self)
     query = self:GetText():match("^%s*(.-)%s*$")
+    selected, jump = 0, true
     local wasRendering = rendering
     rendering = true
     frame.scrollbar:SetValue(0)
     rendering = wasRendering
     if not rendering then wp.UpdateCurrentGuidePanel() end
 end)
-search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+local function Navigate(direction)
+    if mode ~= "Find" or #navigationMatches == 0 then return end
+    selected = ((selected - 1 + direction) % #navigationMatches) + 1
+    jump = true
+    wp.UpdateCurrentGuidePanel()
+end
+modeButton:SetScript("OnClick", function()
+    mode = mode == "Filter" and "Find" or "Filter"
+    modeButton:SetText(mode)
+    selected, jump = 0, true
+    rendering = true
+    frame.scrollbar:SetValue(0)
+    rendering = false
+    wp.UpdateCurrentGuidePanel()
+end)
+previous:SetScript("OnClick", function() Navigate(-1) end)
+nextMatch:SetScript("OnClick", function() Navigate(1) end)
+search:SetScript("OnEnterPressed", function(self)
+    if mode == "Find" then Navigate(IsShiftKeyDown() and -1 or 1)
+    else self:ClearFocus() end
+end)
 search:SetScript("OnEscapePressed", function(self)
     self:SetText("")
     self:ClearFocus()

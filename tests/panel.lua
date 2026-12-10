@@ -25,6 +25,7 @@ function CreateFrame(kind)
 end
 function UnitClass() return "Hunter","HUNTER" end
 function UnitRace() return "Human","Human" end
+function IsShiftKeyDown() return false end
 function geterrorhandler() return error end
 local frame=Widget()
 frame.box=Widget(); frame.scrollbar=Widget(); frame.subtitle=Widget()
@@ -62,4 +63,28 @@ search:SetText("alpha")
 WoWProDB.char.currentguide="guide2"
 WoWPro.UpdateCurrentGuidePanel()
 assert(search:GetText()=="")
+-- Find keeps neighboring steps and jumps to the next match from the tracker.
+WoWProDB.char.currentguide="guide1"
+WoWPro.UpdateCurrentGuidePanel()
+WoWPro.rows={{index=2}}
+WoWPro.note={"route start","route middle","route finish"}
+search:SetText("route")
+widgets[3].scripts.OnClick() -- Filter -> Find
+assert(frame.scrollbar:GetValue()==1 and frame.rows[1].index==2)
+widgets[5].scripts.OnClick() -- Next -> step 3
+assert(frame.scrollbar:GetValue()==2 and frame.rows[1].index==3)
+widgets[5].scripts.OnClick() -- Wrap to step 1; surrounding step 2 stays visible.
+assert(frame.scrollbar:GetValue()==0 and frame.rows[1].index==1 and frame.rows[2].index==2)
+widgets[4].scripts.OnClick() -- Previous wraps to step 3.
+assert(frame.rows[1].index==3)
+frame.scrollbar:SetValue(0)
+WoWPro.UpdateCurrentGuidePanel() -- Ordinary scrolling does not jump back.
+assert(frame.rows[1].index==1)
+search:SetText("no match")
+assert(frame.rows[1].index==1 and frame.rows[2].index==2)
+search:SetText("22")
+assert(frame.rows[1].index==2)
+frame.rows[1].check.scripts.OnClick(nil,"LeftButton",false)
+assert(clickedIndex==2 and not WoWProCharDB.Guide.guide1.completion)
 print("Panel tests passed: rendering, empty results, original checkbox index, clearing, and guide changes.")
+print("Find tests passed: current-step selection, navigation, wraparound, context, scrolling, and unchanged progress.")

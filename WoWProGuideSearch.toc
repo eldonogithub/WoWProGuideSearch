@@ -2,7 +2,7 @@
 ## Title: WoW-Pro Guide Search
 ## Notes: Search the Current Guide by quest name, instructions, or quest ID.
 ## Author: Eldon Olmstead
-## Version: 1.0.0
+## Version: 1.1.0
 ## Dependencies: WoWPro
 Search.lua
 WoWProGuideSearch.lua

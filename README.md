@@ -7,7 +7,15 @@ WoW color/texture formatting; multiple words must all match. Results preserve or
 step numbers and checkbox actions. A counter shows matching versus eligible steps.
 The search respects WoW-Pro's class, race, and quest-visibility filters.
 
-Use **X** or Escape to clear. Enter releases keyboard focus. Changing guides clears the
+Click **Filter** to switch to **Find**: the full guide remains visible, the selected
+match is highlighted, and Previous/Next scroll between matches (wrapping at either end).
+Find starts at the first match at or after the current tracker step, if one exists.
+The result shows the original step number, current tracker step, and Completed,
+Skipped, Upcoming, Earlier in guide, or Current status. Earlier does not imply completed.
+Scroll freely to read the surrounding steps without changing your search.
+In Find mode, Enter finds the next match and Shift+Enter finds the previous one.
+
+Use **X** or Escape to clear. In Filter mode, Enter releases keyboard focus. Changing guides clears the
 search. Filtering only changes the Current Guide display; it does not complete, skip,
 or reorder guide steps. The normal tracker continues to work independently.
 
