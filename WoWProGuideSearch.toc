@@ -1,5 +1,6 @@
 ## Category: Eldon Addons
 ## Interface: 16001
+## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## Title: WoW-Pro Guide Search
 ## Notes: Search the Current Guide by quest name, instructions, or quest ID.
 ## Author: Eldon Olmstead
