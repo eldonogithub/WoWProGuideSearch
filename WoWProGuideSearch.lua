@@ -1,6 +1,7 @@
 local _, addon = ...
 local wp = WoWPro
 local frame = wp and wp.CurrentGuideFrame
+-- Is this version of WoW-Pro unsupported?
 if not (frame and frame.box and frame.scrollbar and wp.UpdateCurrentGuidePanel) then
     print("WoW-Pro Guide Search: this WoW-Pro version has no supported Current Guide panel.")
     return
@@ -51,24 +52,39 @@ local function Draw()
     previous:SetEnabled(mode == "Find" and #navigationMatches > 0)
     nextMatch:SetEnabled(mode == "Find" and #navigationMatches > 0)
     local currentStep = wp.rows and wp.rows[1] and wp.rows[1].index
+    -- Is the selection outside the matches?
     if query ~= "" and #matches > 0 and (selected < 1 or selected > #matches) then
         selected = 1
         for i, index in ipairs(matches) do
-            if index >= (currentStep or 1) then selected = i; break end
+            -- Is this the first match from the current step on?
+            if index >= (currentStep or 1) then
+                selected = i
+                break
+            end
         end
     end
     local gid = WoWProDB and WoWProDB.char.currentguide
     local state = gid and WoWProCharDB and WoWProCharDB.Guide[gid] or {}
     local completion, skipped = state.completion or {}, state.skipped or {}
     local target = query ~= "" and matches[selected]
+    -- Is there a found step to describe?
     if mode == "Find" and target then
         local status
+        -- Was the step skipped?
         if skipped[target] or wp:QIDsInTable(wp.QID[target], WoWProCharDB.skippedQIDs or {}) then
             status = "Skipped"
-        elseif completion[target] then status = "Completed"
-        elseif currentStep and target > currentStep then status = "Upcoming"
-        elseif currentStep and target < currentStep then status = "Earlier in guide"
-        else status = "Current" end
+        -- Is the step completed?
+        elseif completion[target] then
+            status = "Completed"
+        -- Is the step still ahead?
+        elseif currentStep and target > currentStep then
+            status = "Upcoming"
+        -- Is the step behind us?
+        elseif currentStep and target < currentStep then
+            status = "Earlier in guide"
+        else
+            status = "Current"
+        end
         count:SetText(string.format("Match %d of %d - Step %d - %s%s", selected, #matches,
             target, status, currentStep and (" (current step "..currentStep..")") or ""))
     else
@@ -76,12 +92,18 @@ local function Draw()
     end
     placeholder:SetShown(query == "")
     clear:SetEnabled(query ~= "")
-    if query == "" then return originalUpdate() end
+    -- Is there no search?
+    if query == "" then
+        return originalUpdate()
+    end
     local display = matches
+    -- Is it Find mode?
     if mode == "Find" then
         display = addon.FindSteps(wp, "", class, race)
+        -- Should we jump to a found step?
         if jump and target then
             for position, index in ipairs(display) do
+                -- Is this the step to jump to?
                 if index == target then
                     -- Expand the range before scrolling to a previously distant step.
                     frame.scrollbar:SetMinMaxValues(0, math.max(0, #display - 1))
@@ -97,13 +119,20 @@ local function Draw()
     for _, row in ipairs(frame.rows or {}) do
         local index = display[position]
         row.index = index
+        -- Is this row empty?
         if not index then
             row.iconTexture.tooltip.devIndex = nil
             row:Hide()
         else
             local title = wp.step[index]
-            if wp.optional[index] then title = title.." (optional)" end
-            if wp.rank[index] then title = title.." (rank "..wp.rank[index]..")" end
+            -- Is the step optional?
+            if wp.optional[index] then
+                title = title.." (optional)"
+            end
+            -- Does the step have a rank?
+            if wp.rank[index] then
+                title = title.." (rank "..wp.rank[index]..")"
+            end
             row.step:SetText(index..". "..title)
             local highlighted = mode == "Find" and index == target
             row.step:SetTextColor(1, highlighted and 0.82 or 1, highlighted and 0.15 or 1, 1)
@@ -114,10 +143,15 @@ local function Draw()
             height = height + rowHeight
             row:SetBackdropColor(0, 0, 0, 0)
             row.check:Show()
+            -- Was the step skipped?
             if skipped[index] or wp:QIDsInTable(wp.QID[index], WoWProCharDB.skippedQIDs or {}) then
                 row.check:SetSilver()
-            elseif completion[index] then row.check:SetGold()
-            else row.check:SetBlank() end
+            -- Is the step completed?
+            elseif completion[index] then
+                row.check:SetGold()
+            else
+                row.check:SetBlank()
+            end
             row.check:SetScript("OnClick", function(_, button, down)
                 wp:CheckFunction(row, button, down)
             end)
@@ -125,7 +159,10 @@ local function Draw()
             row.iconTexture.tooltip.devIndex = index
             local fits = height <= frame.box:GetHeight() - 12
             row:SetShown(fits)
-            if fits then shown = shown + 1 end
+            -- Does the row fit in the panel?
+            if fits then
+                shown = shown + 1
+            end
         end
         position = position + 1
     end
@@ -136,10 +173,17 @@ local function Draw()
 end
 
 wp.UpdateCurrentGuidePanel = function(...)
-    if rendering then return end
-    if not frame:IsVisible() then return originalUpdate(...) end
+    -- Are we already drawing?
+    if rendering then
+        return
+    end
+    -- Is the panel hidden?
+    if not frame:IsVisible() then
+        return originalUpdate(...)
+    end
     rendering = true
     local current = WoWProDB and WoWProDB.char.currentguide
+    -- Did the guide change?
     if current ~= guideID then
         guideID, query, selected = current, "", 0
         search:SetText("")
@@ -147,7 +191,10 @@ wp.UpdateCurrentGuidePanel = function(...)
     end
     local ok, err = pcall(Draw)
     rendering = false
-    if not ok then geterrorhandler()(err) end
+    -- Did drawing fail?
+    if not ok then
+        geterrorhandler()(err)
+    end
 end
 
 search:SetScript("OnTextChanged", function(self)
@@ -157,10 +204,16 @@ search:SetScript("OnTextChanged", function(self)
     rendering = true
     frame.scrollbar:SetValue(0)
     rendering = wasRendering
-    if not rendering then wp.UpdateCurrentGuidePanel() end
+    -- Is it safe to redraw now?
+    if not rendering then
+        wp.UpdateCurrentGuidePanel()
+    end
 end)
 local function Navigate(direction)
-    if mode ~= "Find" or #navigationMatches == 0 then return end
+    -- Is there nothing to move through?
+    if mode ~= "Find" or #navigationMatches == 0 then
+        return
+    end
     selected = ((selected - 1 + direction) % #navigationMatches) + 1
     jump = true
     wp.UpdateCurrentGuidePanel()
@@ -177,8 +230,12 @@ end)
 previous:SetScript("OnClick", function() Navigate(-1) end)
 nextMatch:SetScript("OnClick", function() Navigate(1) end)
 search:SetScript("OnEnterPressed", function(self)
-    if mode == "Find" then Navigate(IsShiftKeyDown() and -1 or 1)
-    else self:ClearFocus() end
+    -- Is it Find mode?
+    if mode == "Find" then
+        Navigate(IsShiftKeyDown() and -1 or 1)
+    else
+        self:ClearFocus()
+    end
 end)
 search:SetScript("OnEscapePressed", function(self)
     self:SetText("")
@@ -186,4 +243,7 @@ search:SetScript("OnEscapePressed", function(self)
 end)
 clear:SetScript("OnClick", function() search:SetText(""); search:ClearFocus() end)
 frame:HookScript("OnShow", function() wp.UpdateCurrentGuidePanel() end)
-if frame:IsVisible() then wp.UpdateCurrentGuidePanel() end
+-- Is the panel on show?
+if frame:IsVisible() then
+    wp.UpdateCurrentGuidePanel()
+end

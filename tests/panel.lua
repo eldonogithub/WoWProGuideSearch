@@ -14,7 +14,10 @@ local function Widget()
     function w:SetValue(v) self.value=v end
     function w:SetText(text)
         self.text=text
-        if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+        -- Is there a text handler to call?
+        if self.scripts.OnTextChanged then
+            self.scripts.OnTextChanged(self)
+        end
     end
     function w:GetText() return self.text end
     function w:CreateFontString() return Widget() end
