@@ -1,5 +1,8 @@
 -- Mock the Current Guide widgets to test filtering, clearing, and click targets.
 local widgets = {}
+
+-- Return a stand-in for a game widget. It remembers what the tests check, and
+-- ignores every other call.
 local function Widget()
     local w={scripts={}, value=0, visible=true, text=""}
     setmetatable(w,{__index=function(_,key)
@@ -23,8 +26,12 @@ local function Widget()
     function w:CreateFontString() return Widget() end
     return w
 end
+
+-- Stand-ins for the game functions the panel calls
 function CreateFrame(kind)
-    local w=Widget(); widgets[#widgets+1]=w; return w
+    local w=Widget()
+    widgets[#widgets+1]=w
+    return w
 end
 function UnitClass() return "Hunter","HUNTER" end
 function UnitRace() return "Human","Human" end

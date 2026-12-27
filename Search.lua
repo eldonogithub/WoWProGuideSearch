@@ -1,11 +1,17 @@
 local _, addon = ...
 
+-- Return the text in lower case, without the game's colour, icon and link codes.
 local function Plain(value)
-    return tostring(value or ""):gsub("|c%x%x%x%x%x%x%x%x", "")
-        :gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
-        :gsub("|H.-|h(.-)|h", "%1"):lower()
+    local text = tostring(value or "")
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+    text = text:gsub("|r", "")
+    text = text:gsub("|T.-|t", "")
+    text = text:gsub("|A.-|a", "")
+    text = text:gsub("|H.-|h(.-)|h", "%1")
+    return text:lower()
 end
 
+-- Say whether a step holds every word of the search.
 function addon.Matches(title, note, qids, query)
     local text = Plain(title).." "..Plain(note).." "..tostring(qids or "")
     for word in query:lower():gmatch("%S+") do
@@ -17,43 +23,60 @@ function addon.Matches(title, note, qids, query)
     return true
 end
 
+-- Say whether a step's quests are visible now. In a list, "^" means any one of
+-- the quests is enough, and "&" means all of them are needed.
 local function QIDVisible(qids, visibility)
     -- Is the step not tied to a quest?
-    if not qids or qids == "*" then
+    if not qids then
         return true
     end
+    -- Is it meant for every quest?
+    if qids == "*" then
+        return true
+    end
+
     qids = tostring(qids)
-    local any = qids:find("^", 1, true) ~= nil
+    local anyIsEnough = qids:find("^", 1, true) ~= nil
     for token in qids:gmatch("[^%^&]+") do
         local id = tonumber(token)
         -- Is this a quest ID?
         if id then
-            local matches = visibility[math.abs(id)] ~= false
-            -- Is one visible quest enough?
-            if any and matches then
-                return true
-            end
-            -- Is this quest hidden when all must be visible?
-            if not any and not matches then
-                return false
+            local isVisible = visibility[math.abs(id)] ~= false
+            -- Does this quest decide it? One visible quest settles "any", one hidden quest settles "all".
+            if isVisible == anyIsEnough then
+                return isVisible
             end
         end
     end
-    return not any
+    return not anyIsEnough
 end
 
+-- Say whether a step is meant for this class and race.
+local function IsForCharacter(wowpro, index, class, race)
+    local stepClass = wowpro.playerclass[index]
+    local stepRace = wowpro.playerrace[index]
+    local classFits = not stepClass or wowpro.SemiMatch(stepClass:gsub(" ", ""):upper(), class)
+    -- Is it for another class?
+    if not classFits then
+        return false
+    end
+    return not stepRace or wowpro.SemiMatch(stepRace:gsub(" ", ""), race)
+end
+
+-- Return the positions of the steps that match the search, and how many steps
+-- this character can see in all.
 function addon.FindSteps(wowpro, query, class, race)
-    local result, total = {}, 0
+    local result = {}
+    local total = 0
     -- Is it one of the game's internal names for Undead?
     if race == "Scourge" or race == "Forsaken" then
         race = "Undead"
     end
+
     local visibility = wowpro.CurrentGuideQIDVisibility or {}
     for index, title in ipairs(wowpro.step or {}) do
-        local c, r = wowpro.playerclass[index], wowpro.playerrace[index]
-        -- Is the step meant for this class and race?
-        if (not c or wowpro.SemiMatch(c:gsub(" ", ""):upper(), class)) and
-           (not r or wowpro.SemiMatch(r:gsub(" ", ""), race)) and
+        -- Can this character see the step?
+        if IsForCharacter(wowpro, index, class, race) and
            QIDVisible(wowpro.QID[index], visibility) and
            QIDVisible(wowpro.active[index], visibility) and
            QIDVisible(wowpro.available[index], visibility) then
